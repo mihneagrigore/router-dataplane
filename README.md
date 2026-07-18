@@ -1,56 +1,80 @@
-## Tema 1 - PCOM 2026
-Grigore Mihnea - Andrei, 321CA
+# Router Dataplane
+
+A software implementation of a router dataplane written in C, featuring IPv4 forwarding, efficient Longest Prefix Match (LPM), dynamic ARP resolution, and ICMP support.
+
+## Features
+
+- IPv4 packet forwarding
+- Efficient Longest Prefix Match (LPM) using a binary trie
+- Dynamic ARP table management
+- Packet queueing while waiting for ARP resolution
+- ICMP support:
+  - Echo Reply
+  - Time Exceeded
+  - Destination Unreachable
 
 ---
 
-### Introducere
-In aceasta tema am implementat functionarea unui dataplane pentru un router. In functie de pachetul primit asigura livrarea acestuia catre destinatie prin diferite protocoale.
+## Packet Forwarding
+
+The router forwards IPv4 packets according to its routing table.
+
+In a typical scenario, packets sent from one host to another are forwarded through the router according to the routing table. Before the first packet is forwarded, ARP resolution is performed to determine the MAC address of the next hop. Once the address is known, subsequent packets are forwarded normally.
 
 ---
 
-### Procesul de dirijare (Forwarding)
+## Efficient Longest Prefix Match (LPM)
 
-Am realizat procesul de dirijare a pachetelor, dupa cum se poate observa si in imagine:
-![Subiect1](./subiect1.png)
+Instead of performing a linear search through the routing table, this implementation uses a **binary trie** for route lookup.
 
-Am ales sa trimit prin router0 (r0) pachete de la host0 catre host1. Acest exemplu se putea realiza si pentru alti hosts sau prin alte interfete ale routerului.
-Prin argumentul `-c 4` am trimis 4 pachete care se pot observa in interfata Wireshark prin succesiune de Echo Request si Echo Reply.
-Ultimele doua intrari din interfata Wireshark ne arata cererea de tip ARP lansata de host0 pentru a gasi interfata MAC a router0.
+At startup, all routing table entries are inserted into the trie. During packet forwarding, the destination IP address is traversed bit by bit while keeping track of the longest matching prefix encountered. The stored route corresponding to the longest prefix is then selected as the next hop.
 
----
-
-### LPM - eficient
-
-
-In laborator am implementat LPM liniar, insa acum am optimizat acest algoritm pentru a fi mai eficient. Astfel, am ales sa implementez un trie (dupa cum spune si in cerinta) care prelucreaza bitii.
-La start router se va crea un trie gol care va fi populat pe parcurs cu toate prefixele din tabela de rutare.
-In functia de cautare a urmatorului hop, de fiecare data cand gasim o ruta noua o vom salva ca fiind cea mai buna, iar la final vom returna adresa cu prefixul identic cel mai lung. Astfel vom gasi ruta optima pe care pachetul trebuie sa o urmeze.
-Utilizand operatiile pe biti, reducem complexitatea de la O(n) la O(32), intrucat operatia cea mai costisitoare este iterarea bitilor.
+This reduces lookup complexity from **O(n)** to **O(32)**, since at most 32 bits of an IPv4 address are examined.
 
 ---
 
-### Protocolul ARP
+## Dynamic ARP Resolution
 
+The router maintains a dynamic ARP table instead of relying on a predefined static mapping.
 
-Pentru a directiona corect pachetele, am implementat popularea dinamica a tabelei ARP utilizand o coada pentru pachetele care asteapta ARP-Reply. In laborator aceasta tabela era statica, dar acum ea este populata pe masura ce datele se primesc.
+When the MAC address of the next hop is unknown:
 
-In aceasta poza putem observa comportamentul cand este folosit acest protocol:
+1. The packet is temporarily placed in a queue.
+2. An ARP Request is broadcast.
+3. Upon receiving the corresponding ARP Reply, the ARP table is updated.
+4. All queued packets waiting for that address are transmitted.
 
-![Subiect3](./subiect3.png)
-
-Fiind dat scenariul de la Forwarding, am resetat routerul pentru a nu avea nici o adresa MAC deja scrisa.
-Se poate observa ca host0 nu stie adresa MAC catre router0. Pentru a o afla trimite un ARP-Request, iar router0 trimite un ARP-Reply. Acum host0 poate trimite pachetele IPV4 pe ruta primita, fiind dirijate mai departe catre host1. Similar, se intampla si la final, in sens invers. Dupa aceea, pachetul este scos din coada intrucat s-a realizat livrararea sa.
+This approach allows the router to resolve unknown hardware addresses dynamically while preventing packet loss.
 
 ---
 
-### Protocolul ICMP
+## ICMP Support
 
-Am implementat protocul ICMP pentru a trata diferite cazuri, dupa cum este surprins in poza:
+The router generates the appropriate ICMP messages for common networking scenarios.
 
-![Subiect4](./subiect4.png)
+The implementation supports:
 
-Primul pachet trimis primeste Time to Live Exceeded intrucat a fost trimis cu ttl 1 (cu argument `-t 1`) si este respins.
+- **Time Exceeded** – generated when a packet's TTL reaches zero.
+- **Destination Unreachable** – generated when no valid route exists for the destination.
+- **Echo Reply** – generated when the router itself receives an ICMP Echo Request.
 
-Al doilea pachet este trimis catre o adresa care nu exista in reteaua noastra si primeste ICMP Destination Unreachable.
+---
 
-Al treilea pachet este trimis chiar catre router0. Acesta recunoaste destinatia (care e chiar adresa ip a router0) si raspunde cu ICMP Echo Reply.
+## Complexity
+
+| Operation | Complexity |
+|-----------|------------|
+| Route lookup (LPM) | **O(32)** |
+| ARP lookup | **O(n)** (current implementation) |
+| Trie construction | **O(routes × 32)** |
+
+---
+
+## Technologies
+
+- C
+- IPv4
+- ICMP
+- ARP
+- Binary Trie
+- Ethernet
